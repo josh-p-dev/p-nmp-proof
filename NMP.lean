@@ -198,19 +198,20 @@ theorem no_alterity_of_subsingleton [Subsingleton Subject] (s : Subject) :
     ¬ Nonempty (Alterity Subject) :=
   fun ⟨A⟩ => A.irreducible s (Subsingleton.elim _ _)
 
-open Classical in
+/-- Given two distinct elements, every `x` has some `y ≠ x`. -/
+private theorem exists_ne_of_two {a b : Subject} (hab : a ≠ b) (x : Subject) :
+    ∃ y : Subject, y ≠ x := by
+  by_cases h : x = a
+  · exact ⟨b, fun hbx => hab (h.symm.trans hbx.symm)⟩
+  · exact ⟨a, fun hax => h hax.symm⟩
+
 /-- `Alterity` is satisfiable if and only if `Subject` contains two distinct elements. -/
 theorem alterity_iff_two_subjects (s : Subject) :
     Nonempty (Alterity Subject) ↔ ∃ a b : Subject, a ≠ b :=
   ⟨fun ⟨A⟩ => ⟨A.other s, s, A.irreducible s⟩,
-   fun ⟨a, b, hab⟩ => by
-     refine ⟨⟨fun x => if x = a then b else a, fun x => ?_⟩⟩
-     show (if x = a then b else a) ≠ x
-     by_cases hx : x = a
-     · rw [ite_eq_left hx, hx]
-       exact Ne.symm hab
-     · rw [ite_eq_right hx]
-       exact fun h => hx h.symm⟩
+   fun ⟨a, b, hab⟩ =>
+     ⟨⟨fun x => Classical.choose (exists_ne_of_two hab x),
+       fun x => Classical.choose_spec (exists_ne_of_two hab x)⟩⟩⟩
 
 /-! ## Iterated reductions, recurrence, and stratification -/
 
@@ -280,7 +281,13 @@ theorem not_nonRecurrent_of_at_most_two [Alterity Subject]
     ¬ NonRecurrent s :=
   fun h => h 1 (involution_of_at_most_two h2 s)
 
-open Classical in
+/-- Given `a, b ≠ s` with `a ≠ b`, every `x` has some `y ≠ x` with `y ≠ s`. -/
+private theorem exists_ne_ne {s a b : Subject} (has : a ≠ s) (hbs : b ≠ s) (hab : a ≠ b)
+    (x : Subject) : ∃ y : Subject, y ≠ x ∧ y ≠ s := by
+  by_cases h : x = a
+  · exact ⟨b, fun hbx => hab (h.symm.trans hbx.symm), hbs⟩
+  · exact ⟨a, fun hax => h hax.symm, has⟩
+
 /-- Local non-recurrence at `s` is satisfiable if and only if there exist two
 distinct subjects other than `s` (`|Subject| ≥ 3`). -/
 theorem nonRecurrent_iff_three_subjects (s : Subject) :
@@ -289,24 +296,13 @@ theorem nonRecurrent_iff_three_subjects (s : Subject) :
   ⟨fun ⟨A, hnr⟩ =>
     ⟨A.other s, A.other (A.other s),
       A.irreducible s, hnr 1, Ne.symm (A.irreducible (A.other s))⟩,
-   fun ⟨a, b, has, hbs, hab⟩ => by
+   fun ⟨a, b, has, hbs, hab⟩ =>
      let inst : Alterity Subject :=
-       { other := fun x => if x = a then b else a
-         irreducible := fun x => by
-           show (if x = a then b else a) ≠ x
-           by_cases hx : x = a
-           · rw [ite_eq_left hx, hx]
-             exact Ne.symm hab
-           · rw [ite_eq_right hx]
-             exact fun h => hx h.symm }
-     have hne : ∀ y, inst.other y ≠ s := fun y => by
-       change (if y = a then b else a) ≠ s
-       by_cases hy : y = a
-       · rw [ite_eq_left hy]
-         exact hbs
-       · rw [ite_eq_right hy]
-         exact has
-     exact ⟨inst, fun n => hne (@orbit Subject inst n s)⟩⟩
+       { other := fun x => Classical.choose (exists_ne_ne has hbs hab x)
+         irreducible := fun x => (Classical.choose_spec (exists_ne_ne has hbs hab x)).1 }
+     have hne : ∀ y, inst.other y ≠ s := fun y =>
+       (Classical.choose_spec (exists_ne_ne has hbs hab y)).2
+     ⟨inst, fun n => hne (@orbit Subject inst n s)⟩⟩
 
 /-- **Stratified alterity.** A universe equipped with a `Nat`-valued rank that
 strictly increases under `other`. -/
@@ -354,9 +350,11 @@ theorem orbit_injective [Stratified Subject] (s : Subject) {m n : Nat}
 
 /-- A stratified universe admits no maximal subject. -/
 theorem no_maximal_subject [Stratified Subject] :
-    ¬ ∃ top : Subject, ∀ x : Subject, Stratified.level x ≤ Stratified.level top :=
-  fun ⟨top, hmax⟩ =>
-    Nat.lt_irrefl _ (Nat.le_trans (Stratified.strict top) (hmax (other top)))
+    ¬ ∃ top : Subject, ∀ x : Subject, Stratified.level x ≤ Stratified.level top := by
+  intro ⟨top, hmax⟩
+  have h1 : Stratified.level top < Stratified.level (other top) := Stratified.strict top
+  have h2 : Stratified.level (other top) ≤ Stratified.level top := hmax (other top)
+  exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le h1 h2)
 
 /-- Stratified alterity is satisfiable (witnessed by `Nat`). -/
 instance : Stratified Nat where
