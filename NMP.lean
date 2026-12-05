@@ -18,7 +18,7 @@ Core Lean 4 only (no Mathlib).
   *every* problem, and the result holds for *every* complexity class `C`.
 * **`≤ₖ` is a genuine preorder**, and the constants add up under composition.
 * **Delegation is meaningful.** If the Other solves their problem in time `T`,
-  you get your answer in time `c + T`.
+  you get your answer in time `1 + T`.
 * **Calibration.** Alterity is satisfiable exactly when there are two distinct
   subjects, and in a one-subject universe NMP is empty (solipsism).
 -/
@@ -94,12 +94,10 @@ def ConstReduction.refl (p : Problem Subject) : ConstReduction p p where
 def ConstReduction.trans {p q r : Problem Subject}
     (a : ConstReduction p q) (b : ConstReduction q r) : ConstReduction p r where
   f x := Timed.bind (a.f x) b.f
-  const_time := by
-    obtain ⟨c₁, h₁⟩ := a.const_time
-    obtain ⟨c₂, h₂⟩ := b.const_time
-    refine ⟨c₁ + c₂, fun x => ?_⟩
-    show (a.f x).cost + (b.f (a.f x).val).cost ≤ c₁ + c₂
-    exact Nat.add_le_add (h₁ x) (h₂ _)
+  const_time :=
+    let ⟨c₁, h₁⟩ := a.const_time
+    let ⟨c₂, h₂⟩ := b.const_time
+    ⟨c₁ + c₂, fun x => Nat.add_le_add (h₁ x) (h₂ _)⟩
   correct x := (a.correct x).trans (b.correct (a.f x).val)
 
 theorem Reducible.refl (p : Problem Subject) : p ≤ₖ p := ⟨ConstReduction.refl p⟩
@@ -108,19 +106,24 @@ theorem Reducible.trans {p q r : Problem Subject} (h₁ : p ≤ₖ q) (h₂ : q 
   match h₁, h₂ with
   | ⟨a⟩, ⟨b⟩ => ⟨a.trans b⟩
 
+/-- **Delegation lemma (explicit bound).** If `r` costs at most `c` and `q` is
+solved within `T`, then `p` is solved within `c + T`. -/
+theorem ConstReduction.transfer_at {p q : Problem Subject} (r : ConstReduction p q)
+    {c : Nat} (hc : ∀ x, (r.f x).cost ≤ c)
+    {T : q.Input → Nat} (h : DecidedIn q T) :
+    DecidedIn p (fun x => c + T (r.f x).val) :=
+  let ⟨D, hD⟩ := h
+  ⟨fun x => Timed.bind (r.f x) D, fun x =>
+    ⟨((hD (r.f x).val).1).trans (r.correct x).symm,
+     Nat.add_le_add (hc x) ((hD _).2)⟩⟩
+
 /-- **Delegation lemma.** If `q` is solved within `T`, a constant-time reduction
 `p ≤ₖ q` solves `p` within `c + T`: their time, plus a constant. -/
 theorem ConstReduction.transfer {p q : Problem Subject} (r : ConstReduction p q)
     {T : q.Input → Nat} (h : DecidedIn q T) :
-    ∃ c, DecidedIn p (fun x => c + T (r.f x).val) := by
-  obtain ⟨c, hc⟩ := r.const_time
-  obtain ⟨D, hD⟩ := h
-  refine ⟨c, Exists.intro (fun x => Timed.bind (r.f x) D) (fun x => ?_)⟩
-  refine ⟨?_, ?_⟩
-  · show (D (r.f x).val).val = true ↔ p.holds x
-    exact ((hD (r.f x).val).1).trans (r.correct x).symm
-  · show (r.f x).cost + (D (r.f x).val).cost ≤ c + T (r.f x).val
-    exact Nat.add_le_add (hc x) ((hD _).2)
+    ∃ c, DecidedIn p (fun x => c + T (r.f x).val) :=
+  let ⟨c, hc⟩ := r.const_time
+  ⟨c, r.transfer_at hc h⟩
 
 /-! ## Handing a problem over -/
 
@@ -149,9 +152,9 @@ theorem reduces_to_the_other [Alterity Subject] (me : Subject) (p : Problem Subj
 
 /-- **P = NMP.** Given the Other, every problem is Not My Problem. -/
 theorem all_problems_are_nmp [Alterity Subject] (me : Subject) (p : Problem Subject) :
-    NMP me p := by
-  obtain ⟨q, _, hne, hq⟩ := reduces_to_the_other me p
-  exact ⟨q, hne, hq⟩
+    NMP me p :=
+  let ⟨q, _, hne, hq⟩ := reduces_to_the_other me p
+  ⟨q, hne, hq⟩
 
 /-- **Regardless of computational complexity (class form).** Let `C` be *any*
 property of problems: P, NP, EXPTIME, "undecidable", "the Collatz conjecture".
@@ -172,47 +175,43 @@ theorem uniform_constant [Alterity Subject] (me : Subject) :
 
 /-- NMP is downward closed under `≤ₖ`: whatever reduces to an NMP problem is NMP. -/
 theorem NMP.of_reducible {me : Subject} {p q : Problem Subject}
-    (h : p ≤ₖ q) (hq : NMP me q) : NMP me p := by
-  obtain ⟨r, hr, hqr⟩ := hq
-  exact ⟨r, hr, h.trans hqr⟩
+    (h : p ≤ₖ q) (hq : NMP me q) : NMP me p :=
+  let ⟨r, hr, hqr⟩ := hq
+  ⟨r, hr, h.trans hqr⟩
 
 /-- **Not My Problem, quantitatively.** If the Other solves their problem within `T`,
 I get my answer within `1 + T`. -/
 theorem solved_by_the_other [Alterity Subject] (me : Subject) (p : Problem Subject)
     {T : (handoff p (other me)).Input → Nat}
     (h : DecidedIn (handoff p (other me)) T) :
-    ∃ c, DecidedIn p (fun x => c + T (Timed.tick x).val) :=
-  (handoffReduction p (other me)).transfer h
+    DecidedIn p (fun x => 1 + T x) :=
+  (handoffReduction p (other me)).transfer_at (fun _ => Nat.le_refl 1) h
 
 /-! ## Calibration: the hypothesis is neither vacuous nor excessive -/
 
 /-- **Solipsism.** With no Other (a one-subject universe), nothing is NMP:
 every problem is mine. -/
 theorem nmp_empty_when_alone [Subsingleton Subject] (me : Subject) (p : Problem Subject) :
-    ¬ NMP me p := by
-  rintro ⟨q, hq, _⟩
-  exact hq (Subsingleton.elim _ _)
+    ¬ NMP me p :=
+  fun ⟨_, hq, _⟩ => hq (Subsingleton.elim _ _)
 
 /-- Alterity is impossible in a one-subject universe. -/
 theorem no_alterity_when_alone [Subsingleton Subject] (me : Subject) :
-    ¬ Nonempty (Alterity Subject) := by
-  rintro ⟨A⟩
-  exact A.irreducible me (Subsingleton.elim _ _)
+    ¬ Nonempty (Alterity Subject) :=
+  fun ⟨A⟩ => A.irreducible me (Subsingleton.elim _ _)
 
 /-- Alterity is satisfiable exactly when there are two distinct subjects. -/
 theorem alterity_iff_two_subjects (me : Subject) :
-    Nonempty (Alterity Subject) ↔ ∃ a b : Subject, a ≠ b := by
-  constructor
-  · rintro ⟨A⟩
-    exact ⟨A.other me, me, A.irreducible me⟩
-  · rintro ⟨a, b, hab⟩
-    classical
-    refine ⟨⟨fun x => if x = a then b else a, fun x => ?_⟩⟩
-    show (if x = a then b else a) ≠ x
-    by_cases hx : x = a
-    · rw [if_pos hx, hx]
-      exact Ne.symm hab
-    · rw [if_neg hx]
-      exact fun h => hx h.symm
+    Nonempty (Alterity Subject) ↔ ∃ a b : Subject, a ≠ b :=
+  ⟨fun ⟨A⟩ => ⟨A.other me, me, A.irreducible me⟩,
+   fun ⟨a, b, hab⟩ => by
+     classical
+     refine ⟨⟨fun x => if x = a then b else a, fun x => ?_⟩⟩
+     show (if x = a then b else a) ≠ x
+     by_cases hx : x = a
+     · rw [if_pos hx, hx]
+       exact Ne.symm hab
+     · rw [if_neg hx]
+       exact fun h => hx h.symm⟩
 
 end NMP
