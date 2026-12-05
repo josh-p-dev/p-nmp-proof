@@ -198,17 +198,18 @@ theorem no_alterity_of_subsingleton [Subsingleton Subject] (s : Subject) :
     ¬ Nonempty (Alterity Subject) :=
   fun ⟨A⟩ => A.irreducible s (Subsingleton.elim _ _)
 
+open Classical in
 /-- `Alterity` is satisfiable if and only if `Subject` contains two distinct elements. -/
 theorem alterity_iff_two_subjects (s : Subject) :
     Nonempty (Alterity Subject) ↔ ∃ a b : Subject, a ≠ b :=
   ⟨fun ⟨A⟩ => ⟨A.other s, s, A.irreducible s⟩,
-   fun ⟨a, b, hab⟩ => open Classical in by
+   fun ⟨a, b, hab⟩ => by
      refine ⟨⟨fun x => if x = a then b else a, fun x => ?_⟩⟩
      show (if x = a then b else a) ≠ x
      by_cases hx : x = a
-     · rw [if_pos hx, hx]
+     · rw [ite_eq_left hx, hx]
        exact Ne.symm hab
-     · rw [if_neg hx]
+     · rw [ite_eq_right hx]
        exact fun h => hx h.symm⟩
 
 /-! ## Iterated reductions, recurrence, and stratification -/
@@ -227,8 +228,8 @@ def iterReduction [Alterity Subject] (p : Problem Subject) :
       correct    := fun _ => Iff.rfl
     }
   | n + 1 =>
-    (iterReduction p n).trans
-      (reassignReduction (reassign p (orbit n p.owner)) (other (orbit n p.owner)))
+      (iterReduction p n).trans
+        (reassignReduction (reassign p (orbit n p.owner)) (other (orbit n p.owner)))
 
 theorem iterReduction_cost [Alterity Subject] (p : Problem Subject) (n : Nat) (x : p.Input) :
     ((iterReduction p n).f x).cost = n := by
@@ -279,6 +280,7 @@ theorem not_nonRecurrent_of_at_most_two [Alterity Subject]
     ¬ NonRecurrent s :=
   fun h => h 1 (involution_of_at_most_two h2 s)
 
+open Classical in
 /-- Local non-recurrence at `s` is satisfiable if and only if there exist two
 distinct subjects other than `s` (`|Subject| ≥ 3`). -/
 theorem nonRecurrent_iff_three_subjects (s : Subject) :
@@ -287,22 +289,22 @@ theorem nonRecurrent_iff_three_subjects (s : Subject) :
   ⟨fun ⟨A, hnr⟩ =>
     ⟨A.other s, A.other (A.other s),
       A.irreducible s, hnr 1, Ne.symm (A.irreducible (A.other s))⟩,
-   fun ⟨a, b, has, hbs, hab⟩ => open Classical in by
+   fun ⟨a, b, has, hbs, hab⟩ => by
      let inst : Alterity Subject :=
        { other := fun x => if x = a then b else a
          irreducible := fun x => by
            show (if x = a then b else a) ≠ x
            by_cases hx : x = a
-           · rw [if_pos hx, hx]
+           · rw [ite_eq_left hx, hx]
              exact Ne.symm hab
-           · rw [if_neg hx]
+           · rw [ite_eq_right hx]
              exact fun h => hx h.symm }
      have hne : ∀ y, inst.other y ≠ s := fun y => by
        change (if y = a then b else a) ≠ s
        by_cases hy : y = a
-       · rw [if_pos hy]
+       · rw [ite_eq_left hy]
          exact hbs
-       · rw [if_neg hy]
+       · rw [ite_eq_right hy]
          exact has
      exact ⟨inst, fun n => hne (@orbit Subject inst n s)⟩⟩
 
@@ -330,10 +332,10 @@ private theorem nat_trichotomy : ∀ m n : Nat, m < n ∨ m = n ∨ n < m
   | 0, n + 1     => Or.inl (Nat.succ_le_succ (Nat.zero_le n))
   | m + 1, 0     => Or.inr (Or.inr (Nat.succ_le_succ (Nat.zero_le m)))
   | m + 1, n + 1 =>
-    match nat_trichotomy m n with
-    | Or.inl h          => Or.inl (Nat.succ_le_succ h)
-    | Or.inr (Or.inl h) => Or.inr (Or.inl (congrArg Nat.succ h))
-    | Or.inr (Or.inr h) => Or.inr (Or.inr (Nat.succ_le_succ h))
+      match nat_trichotomy m n with
+      | Or.inl h          => Or.inl (Nat.succ_le_succ h)
+      | Or.inr (Or.inl h) => Or.inr (Or.inl (congrArg Nat.succ h))
+      | Or.inr (Or.inr h) => Or.inr (Or.inr (Nat.succ_le_succ h))
 
 /-- Every orbit in a stratified universe is injective; in particular, any
 inhabited stratified universe is infinite. -/
@@ -341,18 +343,18 @@ theorem orbit_injective [Stratified Subject] (s : Subject) {m n : Nat}
     (h : orbit m s = orbit n s) : m = n := by
   match nat_trichotomy m n with
   | Or.inl hlt =>
-    have h' := level_lt_of_lt s hlt
-    rw [h] at h'
-    exact absurd h' (Nat.lt_irrefl _)
+      have h' := level_lt_of_lt s hlt
+      rw [h] at h'
+      exact absurd h' (Nat.lt_irrefl _)
   | Or.inr (Or.inl heq) => exact heq
   | Or.inr (Or.inr hgt) =>
-    have h' := level_lt_of_lt s hgt
-    rw [h] at h'
-    exact absurd h' (Nat.lt_irrefl _)
+      have h' := level_lt_of_lt s hgt
+      rw [h] at h'
+      exact absurd h' (Nat.lt_irrefl _)
 
 /-- A stratified universe admits no maximal subject. -/
 theorem no_maximal_subject [Stratified Subject] :
-    ¬ ∃ top : Subject, ∀ x, Stratified.level x ≤ Stratified.level top :=
+    ¬ ∃ top : Subject, ∀ x : Subject, Stratified.level x ≤ Stratified.level top :=
   fun ⟨top, hmax⟩ =>
     Nat.lt_irrefl _ (Nat.le_trans (Stratified.strict top) (hmax (other top)))
 
