@@ -209,7 +209,7 @@ private theorem exists_ne_of_two {a b : Subject} (hab : a ≠ b) (x : Subject) :
 theorem alterity_iff_two_subjects (s : Subject) :
     Nonempty (Alterity Subject) ↔ ∃ a b : Subject, a ≠ b :=
   ⟨fun ⟨A⟩ => ⟨A.other s, s, A.irreducible s⟩,
-   fun ⟨a, b, hab⟩ =>
+   fun ⟨_, _, hab⟩ =>
      ⟨⟨fun x => Classical.choose (exists_ne_of_two hab x),
        fun x => Classical.choose_spec (exists_ne_of_two hab x)⟩⟩⟩
 
@@ -296,7 +296,7 @@ theorem nonRecurrent_iff_three_subjects (s : Subject) :
   ⟨fun ⟨A, hnr⟩ =>
     ⟨A.other s, A.other (A.other s),
       A.irreducible s, hnr 1, Ne.symm (A.irreducible (A.other s))⟩,
-   fun ⟨a, b, has, hbs, hab⟩ =>
+   fun ⟨_, _, has, hbs, hab⟩ =>
      let inst : Alterity Subject :=
        { other := fun x => Classical.choose (exists_ne_ne has hbs hab x)
          irreducible := fun x => (Classical.choose_spec (exists_ne_ne has hbs hab x)).1 }
