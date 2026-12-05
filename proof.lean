@@ -1,8 +1,7 @@
 /-!
 # The NMP Reduction
 
-"All sufficiently complicated problems can be reduced to somebody else's
-problem in constant time."
+"All problems regardless of complexity can be reduced to somebody else's problem in constant time. Provided someone else exists."
 
 Core Lean 4 only, no Mathlib.
 -/
